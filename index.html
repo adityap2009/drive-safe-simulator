@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drive Safe Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: friendly insurance-brand clarity; short, confident labels.
+IDEA: a telematics trip report you earn by driving.
+PICTURE: the game itself, a pseudo-3D road with red/white rumble strips, red car, live gauge.
+COLOUR and TYPE: red #ED1D24, black #1A1A1A, white #FFFFFF, neutral greys; Source Sans 3.
+LAYOUT: red header band, game stage, then the trip report and mock quote below.
+*/
+:root{--red:#ED1D24;--red-d:#B5121B;--ink:#1A1A1A;--g1:#F5F5F5;--g2:#E1E1E1;--g3:#6E6E6E;--bg:#FFFFFF}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--red);color:#fff}
+.hd{max-width:1240px;margin:0 auto;padding:14px max(4vw,16px);display:flex;align-items:baseline;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+.hd b{font-size:clamp(20px,2.4vw,26px);font-weight:900;letter-spacing:-.01em}
+.hd span{font-size:14px}
+main{max-width:1240px;margin:0 auto;padding:20px max(4vw,16px) 40px}
+.stage{position:relative;aspect-ratio:16/9;background:#eee;border-radius:14px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.2);user-select:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;font-weight:700;pointer-events:none}
+.tl{left:2%;top:3%;display:flex;gap:10px;align-items:stretch}
+.limit{background:#fff;border:3px solid var(--ink);border-radius:8px;padding:4px 10px;text-align:center;line-height:1.05;font-size:clamp(8px,.9vw,12px)}
+.limit b{display:block;font-size:clamp(20px,2.8vw,38px);font-weight:900}
+.spd{background:rgba(26,26,26,.88);color:#fff;border-radius:10px;padding:6px 14px;display:flex;align-items:baseline;gap:4px;font-size:clamp(20px,3vw,42px);font-weight:900;line-height:1;align-self:center}
+.spd small{font-size:.38em;font-weight:600}
+.spd.over{background:var(--red)}
+.tr{right:2%;top:3%;background:rgba(255,255,255,.94);color:var(--ink);border-radius:10px;padding:8px 12px;width:clamp(140px,24%,270px);font-size:clamp(10px,1vw,14px)}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.row b{font-size:clamp(16px,2vw,28px);font-weight:900;font-variant-numeric:tabular-nums}
+.row b.red{color:var(--red)}
+.bar{height:6px;background:var(--g2);border-radius:3px;overflow:hidden;margin:3px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--ink)}
+.bar.lat i{background:var(--red)}
+.chips{left:2%;bottom:3%;display:flex;flex-wrap:wrap;gap:6px;max-width:60%}
+.chip{background:rgba(26,26,26,.85);color:#fff;border-radius:999px;padding:3px 10px;font-size:clamp(9px,1vw,13px);white-space:nowrap}
+.chip b{color:#fff;margin-left:4px}
+.chip.hit{background:var(--red)}
+.toasts{left:50%;top:4%;transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
+.toast{background:var(--ink);color:#fff;border-left:6px solid var(--red);border-radius:8px;padding:6px 14px;font-size:clamp(11px,1.3vw,17px);animation:pop .25s ease-out}
+.toast.good{border-left-color:#fff;background:#fff;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.2)}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}}
+.phone{right:2%;top:30%;width:clamp(150px,22%,250px);background:#fff;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);padding:10px 12px;font-size:clamp(10px,1.1vw,14px);pointer-events:auto;animation:pop .25s}
+.phone p{margin:2px 0 8px;font-weight:600}
+.phone button{font:700 13px "Source Sans 3",sans-serif;border:0;border-radius:999px;background:var(--ink);color:#fff;padding:6px 12px;cursor:pointer;min-height:32px}
+.msg{left:50%;top:50%;transform:translate(-50%,-50%);width:min(46%,380px);background:#fff;border:10px solid var(--ink);border-radius:26px;padding:18px;font-size:clamp(12px,1.6vw,20px);box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.msg .bub{background:var(--g2);border-radius:16px;padding:10px 14px;margin-top:8px}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(26,26,26,.5);padding:2%}
+.ov[hidden],.hud[hidden]{display:none}
+.card{background:#fff;border-radius:14px;width:min(100%,640px);max-height:100%;overflow:auto;padding:clamp(14px,2.4vw,28px);border-top:8px solid var(--red)}
+.card h2{margin:0 0 6px;font-size:clamp(22px,3.4vw,40px);line-height:1.05;font-weight:900}
+.card p{margin:0 0 12px;font-size:clamp(13px,1.4vw,17px)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 14px;margin:0 0 16px;padding:0;list-style:none;font-size:clamp(12px,1.3vw,15px)}
+kbd{display:inline-block;min-width:26px;text-align:center;padding:0 6px;border:2px solid var(--ink);border-bottom-width:3px;border-radius:6px;font:700 13px "Source Sans 3",sans-serif;margin-right:3px;background:#fff}
+.btn{font:900 18px "Source Sans 3",sans-serif;min-height:48px;padding:10px 28px;border:0;border-radius:999px;background:var(--red);color:#fff;cursor:pointer}
+.btn.alt{background:var(--ink)}
+.btn:focus-visible,.pad button:focus-visible,.phone button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.pad{display:none;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+.pad button{min-height:60px;border:0;border-radius:12px;background:var(--ink);color:#fff;font:900 18px "Source Sans 3",sans-serif;touch-action:none}
+.pad .gas{background:var(--red)}
+@media(hover:none){.pad{display:grid}}
+.note{font-size:13px;color:var(--g3);margin:14px 0 0}
+#res{margin-top:32px}
+#res[hidden]{display:none}
+.rhead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px;align-items:center;padding-bottom:20px;border-bottom:4px solid var(--ink)}
+.dial{position:relative;width:150px;height:150px}
+.dial svg{width:100%;height:100%;transform:rotate(-90deg)}
+.dial div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1}
+.dial b{font-size:48px;font-weight:900}
+.dial span{font-size:13px;color:var(--g3);margin-top:4px}
+.rhead h2{margin:0;font-size:clamp(30px,4vw,48px);line-height:1.05;font-weight:900;text-wrap:balance}
+.rhead p{margin:6px 0 0;font-size:17px}
+.rgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:24px}
+.quote{background:var(--ink);color:#fff;border-radius:14px;padding:22px}
+.quote h3,.cats h3{margin:0 0 12px;font-size:20px}
+.qrow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.18);font-variant-numeric:tabular-nums}
+.qrow span:last-child{white-space:nowrap;font-weight:700}
+.qrow.disc span:last-child{color:#ff8a8f}
+.qrow.tot{border:0;font-size:22px;font-weight:900;padding-top:12px}
+.big{font-size:clamp(44px,6vw,72px);font-weight:900;line-height:1;color:#fff}
+.big small{font-size:.35em;font-weight:700}
+.tier{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#4a4a4a,var(--red));margin:14px 0 4px}
+.tier i{position:absolute;top:-5px;width:4px;height:20px;background:#fff;border-radius:2px}
+.tierl{display:flex;justify-content:space-between;font-size:13px;opacity:.8}
+.ref{margin-top:14px;font-size:14px;opacity:.85}
+.ref b{font-family:ui-monospace,Consolas,monospace;letter-spacing:.06em;opacity:1}
+.cats{border:2px solid var(--g2);border-radius:14px;padding:22px}
+.cat{padding:8px 0;border-bottom:1px solid var(--g2)}
+.cat:last-child{border:0}
+.cat .row b{font-size:18px}
+.cat small{color:var(--g3);font-size:14px}
+.cat .bar{height:8px}
+.cat .bar i{background:var(--ink)}
+.cat.low .bar i{background:var(--red)}
+.tips{margin:24px 0 0;padding:18px 22px;background:var(--g1);border-left:6px solid var(--red);border-radius:8px}
+.tips h3{margin:0 0 6px;font-size:18px}
+.tips ul{margin:0;padding-left:20px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+.stats div{background:var(--g1);border-radius:10px;padding:12px 14px}
+.stats span{display:block;font-size:13px;color:var(--g3)}
+.stats b{font-size:24px;font-weight:900;white-space:nowrap}
+.acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+footer{border-top:1px solid var(--g2);color:var(--g3);font-size:13px}
+footer p{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px)}
+@media(max-width:760px){.rgrid{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.rhead{grid-template-columns:minmax(0,1fr);justify-items:start}.tr{width:42%}.chips{max-width:70%}.msg{width:70%}}
+@media(prefers-reduced-motion:reduce){.toast,.phone{animation:none}}
+</style>
+</head>
+<body>
+<header><div class="hd"><b>Drive Safe Simulator</b><span>A telematics driving concept demo &middot; mock quotes only</span></div></header>
+<main>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Driving simulator road view"></canvas>
+    <div class="hud tl" id="hudTL" hidden>
+      <div class="limit">SPEED<br>LIMIT<b id="lim">45</b></div>
+      <div class="spd" id="spd"><span id="mph">0</span><small>mph</small></div>
+    </div>
+    <div class="hud tr" id="hudTR" hidden>
+      <div class="row"><span>Driving score</span><b id="scr">100</b></div>
+      <div class="row"><span>Est. discount</span><b id="dsc" class="red">30%</b></div>
+      <div class="row" style="margin-top:4px"><span>Trip</span><span id="pct">0%</span></div>
+      <div class="bar"><i id="prog"></i></div>
+      <div class="row"><span>Cornering force</span></div>
+      <div class="bar lat"><i id="latb"></i></div>
+    </div>
+    <div class="hud chips" id="chips" hidden></div>
+    <div class="hud toasts" id="toasts"></div>
+    <div class="hud phone" id="phone" hidden>
+      <div class="row"><span>New message</span><span id="phT">now</span></div>
+      <p id="phFrom">Sam</p>
+      <button id="phRead">Read (R)</button>
+    </div>
+    <div class="hud msg" id="msg" hidden><b id="msgFrom">Sam</b><div class="bub" id="msgTxt">where r u??</div></div>
+
+    <div class="ov" id="ovIntro">
+      <div class="card">
+        <h2>Drive a route, earn a discount</h2>
+        <p>Drive about two minutes through town, a school zone, the highway and some sharp curves. Like a real telematics program, the simulator logs hard braking, rapid acceleration, fast cornering, speeding and phone use. Drive well and your mock quote gets cheaper.</p>
+        <ul class="keys">
+          <li><kbd>W</kbd><kbd>&uarr;</kbd> accelerate</li>
+          <li><kbd>S</kbd><kbd>&darr;</kbd> brake</li>
+          <li><kbd>A</kbd><kbd>D</kbd><kbd>&larr;</kbd><kbd>&rarr;</kbd> steer</li>
+          <li><kbd>Space</kbd> handbrake for sharp turns</li>
+          <li><kbd>R</kbd> read a text (don't)</li>
+          <li><kbd>P</kbd><kbd>Esc</kbd> pause</li>
+        </ul>
+        <button class="btn" id="startBtn">Start trip</button>
+      </div>
+    </div>
+    <div class="ov" id="ovPause" hidden>
+      <div class="card"><h2>Paused</h2><p>Your trip is on hold.</p><button class="btn" id="resumeBtn">Resume</button></div>
+    </div>
+    <div class="ov" id="ovDone" hidden>
+      <div class="card"><h2>Trip complete</h2><p id="doneTxt">Your driving report and mock quote are ready.</p><button class="btn" id="seeBtn">See my quote</button></div>
+    </div>
+  </div>
+  <div class="pad" aria-label="Touch controls">
+    <button data-k="left" aria-label="Steer left">&larr;</button>
+    <button data-k="down">Brake</button>
+    <button data-k="hb">Hand</button>
+    <button data-k="up" class="gas">Gas</button>
+    <button data-k="right" aria-label="Steer right">&rarr;</button>
+  </div>
+
+  <section id="res" hidden>
+    <div class="rhead">
+      <div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#E1E1E1" stroke-width="12"/><circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#ED1D24" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 400"/></svg><div><b id="rScore">0</b><span>of 100</span></div></div>
+      <div><h2 id="rTitle">Good driving earns 22% off</h2><p id="rSub"></p></div>
+    </div>
+    <div class="rgrid">
+      <div class="quote">
+        <h3>Your mock quote</h3>
+        <div class="big" id="qDisc">22%<small> off</small></div>
+        <div class="tier"><i id="tierM"></i></div>
+        <div class="tierl"><span>0%</span><span>15%</span><span>30% max</span></div>
+        <div style="margin-top:14px" id="qRows"></div>
+        <div class="ref">Quote reference <b id="qRef">DSS-000000</b></div>
+      </div>
+      <div class="cats"><h3>Trip breakdown</h3><div id="cats"></div></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="tips" id="tips"></div>
+    <div class="acts"><button class="btn" id="againBtn">Drive again</button></div>
+    <p class="note">Mock data for demonstration. Premiums, discounts and quote references are invented and are not an offer of insurance.</p>
+  </section>
+</main>
+<footer><p>Concept demo inspired by usage-based insurance programs such as State Farm&reg; Drive Safe &amp; Save&reg;. Not affiliated with or endorsed by State Farm. All quotes and figures are mock data.</p></footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+let W=1280,H=720;
+const RED='#ED1D24',RED_D='#B5121B',INK='#1A1A1A';
+const segL=200,rumbleLen=3,roadW=2000,lanes=3,camH=1000,drawDist=240;
+const camDepth=1/Math.tan(50*Math.PI/180),playerZ=camH*camDepth;
+const maxSpeed=11000;            /* 100 units/s = 1 mph, top speed 110 mph */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,p)=>a+(b-a)*p;
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646};
+
+/* ---------- track ---------- */
+const segs=[];
+const lastY=()=>segs.length?segs[segs.length-1].p2.world.y:0;
+function addSeg(curve,y,limit,zone){const n=segs.length;segs.push({i:n,p1:{world:{y:lastY(),z:n*segL},camera:{},screen:{}},p2:{world:{y,z:(n+1)*segL},camera:{},screen:{}},curve,limit,zone,color:Math.floor(n/rumbleLen)%2,sprites:[],clip:0})}
+const easeIn=(a,b,p)=>a+(b-a)*p*p,easeIO=(a,b,p)=>a+(b-a)*(-Math.cos(p*Math.PI)/2+.5);
+function addRoad(e,h,l,curve,hill,limit,zone){const sY=lastY(),eY=sY+hill*segL,t=e+h+l;
+  for(let n=0;n<e;n++)addSeg(easeIn(0,curve,n/e),easeIO(sY,eY,n/t),limit,zone);
+  for(let n=0;n<h;n++)addSeg(curve,easeIO(sY,eY,(e+n)/t),limit,zone);
+  for(let n=0;n<l;n++)addSeg(easeIO(curve,0,n/l),easeIO(sY,eY,(e+h+n)/t),limit,zone)}
+const mk={};
+addRoad(0,50,0,0,0,45,'city');addRoad(25,70,25,3,8,45,'city');addRoad(25,60,25,-3,-8,45,'city');addRoad(10,40,10,0,0,45,'city');
+mk.school=segs.length;addRoad(0,150,0,0,0,25,'school');
+addRoad(20,60,20,2,5,45,'city');
+mk.hwy=segs.length;addRoad(0,120,0,0,20,65,'hwy');addRoad(50,180,50,1.5,0,65,'hwy');addRoad(50,180,50,-1.5,-20,65,'hwy');addRoad(0,120,0,0,0,65,'hwy');
+mk.curvy=segs.length;addRoad(25,70,25,6,0,35,'curvy');addRoad(25,70,25,-6,10,35,'curvy');addRoad(25,60,25,5,-10,35,'curvy');
+addRoad(20,100,20,-2,0,45,'city');addRoad(0,80,0,0,0,45,'city');
+mk.finish=segs.length;addRoad(0,drawDist+80,0,0,0,45,'city');
+for(let i=0;i<3;i++)segs[mk.finish+i].finish=true;
+const finishZ=mk.finish*segL;
+
+let prevLim=null;
+const bldC=[['#CFCFCF','#F7F7F7'],['#BDBDBD','#E9E9E9'],['#1A1A1A','#4D4D4D'],['#8C8C8C','#C9C9C9'],['#A8A8A8','#DCDCDC']];
+const treeC=['#5A5A5A','#6B6B6B','#4A4A4A'];
+segs.forEach((g,i)=>{
+  if(g.limit!==prevLim){g.sprites.push({t:'limit',o:1.4,v:g.limit});prevLim=g.limit}
+  if(i===mk.school)g.sprites.push({t:'warn',o:-1.4,a:'SCHOOL',b:'ZONE',v:25});
+  if(i===mk.curvy-40)g.sprites.push({t:'warn',o:1.4,a:'SHARP',b:'CURVES',v:35});
+  if(g.zone==='city'&&i%9===0){for(const s of[-1,1]){const c=bldC[Math.floor(rnd()*bldC.length)];g.sprites.push({t:'bld',o:s*(2.1+rnd()*.7),w:1300+rnd()*500,h:1800+rnd()*2600,c:c[0],wc:c[1],aw:rnd()<.2})}}
+  if(g.zone!=='city'&&i%7===0){g.sprites.push({t:'tree',o:-(1.7+rnd()*2),c:treeC[Math.floor(rnd()*3)]});g.sprites.push({t:'tree',o:1.7+rnd()*2,c:treeC[Math.floor(rnd()*3)]})}
+  if(g.zone==='hwy'&&i%30===0){g.sprites.push({t:'pole',o:-1.25,d:1});g.sprites.push({t:'pole',o:1.25,d:-1})}
+  if(g.zone==='school'&&i%40===20)g.sprites.push({t:'kids',o:1.4});
+  if(g.zone==='curvy'&&Math.abs(g.curve)>3.5&&i%5===0)g.sprites.push({t:'chev',o:g.curve>0?-1.35:1.35,d:Math.sign(g.curve)});
+});
+segs[mk.finish].sprites.push({t:'finish',o:0});
+const findSeg=z=>segs[clamp(Math.floor(z/segL),0,segs.length-1)];
+
+/* skyline */
+const sky=[];{let x=0;while(x<2400){const w=40+rnd()*90;sky.push({x,w,h:40+rnd()*130,f:rnd()<.5});x+=w+rnd()*10}}
+
+/* ---------- state ---------- */
+const keys={};
+let mode='intro',position=0,speed=0,playerX=0,steer=0,throttle=0,t=0,miles=0,maxMph=0,lat=0,skyX=0;
+let ev,cd,hist,cars,speedingSec,offroadSec,phoneIdx,phone,reading,wasOff,hudT=0;
+const PHONE_AT=[18,46,74];
+const MSGS=[['Sam','where r u?? movie starts in 10'],['Mom','Call me when you get a chance'],['Group chat','12 new messages: "who is driving tonight"']];
+function newCars(){const a=[];for(let i=0;i<24;i++){const z=4000+i*(finishZ/24)+rnd()*3000;a.push({z,o:[-.66,0,.66][Math.floor(rnd()*3)],speed:0,d:4+rnd()*10,c:['#1A1A1A','#FFFFFF','#8C8C8C','#4D4D4D','#D9D9D9'][Math.floor(rnd()*5)]})}a.forEach(c=>c.speed=(findSeg(c.z).limit-c.d)*100);return a}
+function reset(){position=0;speed=0;playerX=0;steer=0;throttle=0;t=0;miles=0;maxMph=0;lat=0;
+  ev={hard:0,accel:0,corner:0,crash:0,phone:0,ignored:0};cd={hard:0,accel:0,corner:0,crash:0};hist=[];seed=11;cars=newCars();
+  speedingSec=0;offroadSec=0;phoneIdx=0;phone=null;reading=0;wasOff=false;$('phone').hidden=true;$('msg').hidden=true;$('toasts').innerHTML=''}
+reset();
+
+/* ---------- scoring ---------- */
+const WTS={Braking:.2,Acceleration:.15,Cornering:.15,Speed:.2,'Phone use':.15,'Road safety':.15};
+const pl=(n,w)=>n+' '+w+(n===1?'':'s');
+function cats(){const trip=Math.max(t,1),sp=speedingSec/trip*100;return[
+  {n:'Braking',d:pl(ev.hard,'hard brake'),s:100-ev.hard*20,tip:'Brake early and smoothly with S. The handbrake (Space) always logs as hard braking.'},
+  {n:'Acceleration',d:pl(ev.accel,'rapid start'),s:100-ev.accel*20,tip:'Feather W from a stop; holding it flat out from low speed counts as rapid acceleration.'},
+  {n:'Cornering',d:pl(ev.corner,'fast turn'),s:100-ev.corner*20,tip:'Slow to the posted 35 mph before the sharp curves and steer into the bend.'},
+  {n:'Speed',d:Math.round(sp)+'% of trip over limit',s:100-sp*2.2,tip:'Watch the speed limit sign in the corner, especially in the 25 mph school zone.'},
+  {n:'Phone use',d:pl(ev.phone,'text')+' read, '+ev.ignored+' ignored',s:100-ev.phone*40,tip:'Texts can wait. Every message you read while driving costs you.'},
+  {n:'Road safety',d:pl(ev.crash,'collision')+', '+Math.round(offroadSec)+'s off road',s:100-ev.crash*35-offroadSec*4,tip:'Leave room behind traffic and keep the car inside the red and white rumble strips.'}
+].map(c=>({...c,s:clamp(Math.round(c.s),0,100)}))}
+const overall=cs=>Math.round(cs.reduce((a,c)=>a+c.s*WTS[c.n],0));
+const discount=s=>clamp(Math.round((s-40)/60*30),0,30);
+
+/* ---------- ui helpers ---------- */
+function toast(txt,good){const d=document.createElement('div');d.className='toast'+(good?' good':'');d.textContent=txt;const box=$('toasts');box.appendChild(d);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>d.remove(),1900)}
+function showHud(on){for(const id of['hudTL','hudTR','chips'])$(id).hidden=!on}
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5);cv.width=Math.round(stage.clientWidth*dpr);cv.height=Math.round(stage.clientHeight*dpr);W=cv.width;H=cv.height}
+const ro=new ResizeObserver(resize);ro.observe(stage);resize();
+
+/* ---------- update ---------- */
+function update(dt){
+  if(mode==='intro'){position+=2600*dt;if(position>finishZ-4000)position=0;speed=2600;updateCars(dt);return}
+  if(mode!=='drive')return;
+  t+=dt;
+  const seg=findSeg(position+playerZ),sp=speed/maxSpeed;
+  const st=(keys.right?1:0)-(keys.left?1:0),hb=!!keys.hb;
+  throttle=keys.up?Math.min(1,throttle+1.2*dt):Math.max(0,throttle-3*dt);
+  let a=throttle*2400*(1-sp*.9)-sp*300;
+  if(keys.down)a-=3200;if(hb)a-=6500;if(!keys.up&&!keys.down&&!hb)a-=400;
+  const off=Math.abs(playerX)>1;
+  if(off&&speed>2500)a-=4500;
+  speed=clamp(speed+a*dt,0,maxSpeed);
+  steer+=(st-steer)*Math.min(1,dt*8);
+  const dx=dt*2*sp;
+  playerX+=dx*steer*(hb?1.8:1);
+  playerX-=dx*sp*seg.curve*.3;
+  playerX=clamp(playerX,-2.3,2.3);
+  position+=speed*dt;
+  const mph=speed/100;miles+=mph*dt/3600;maxMph=Math.max(maxMph,mph);
+  skyX+=seg.curve*sp*dt*40;
+  for(const k in cd)cd[k]-=dt;
+  if(hb&&mph>15&&cd.hard<=0){ev.hard++;cd.hard=1.5;toast('Hard braking detected')}
+  hist.push([t,mph]);while(hist.length&&hist[0][0]<t-1)hist.shift();
+  if(t>1&&mph-hist[0][1]>16&&cd.accel<=0){ev.accel++;cd.accel=3;toast('Rapid acceleration')}
+  lat=sp*sp*Math.abs(seg.curve)*1.6+(hb&&Math.abs(steer)>.3&&mph>20?.5:0);
+  if(lat>1&&cd.corner<=0){ev.corner++;cd.corner=2.5;toast('Fast cornering')}
+  if(mph>seg.limit+5)speedingSec+=dt;
+  if(off&&mph>3){offroadSec+=dt;if(!wasOff)toast('Off the road')}
+  wasOff=off;
+  updateCars(dt);
+  const pz=position+playerZ;
+  for(const c of cars){const dz=c.z-pz;if(Math.abs(c.o-playerX)<.32&&dz>-segL*.5&&dz<segL*.9){
+    if(cd.crash<=0){ev.crash++;cd.crash=2;toast('Collision!')}
+    speed=Math.min(speed,c.speed*.7);position=c.z-playerZ-segL}}
+  /* phone */
+  if(phoneIdx<PHONE_AT.length&&t>=PHONE_AT[phoneIdx]&&!phone){phone={i:phoneIdx,t0:t};phoneIdx++;$('phFrom').textContent=MSGS[phone.i][0];$('phone').hidden=false}
+  if(phone&&t-phone.t0>6){ev.ignored++;phone=null;$('phone').hidden=true;toast('Phone ignored. Nice focus.',true)}
+  if(reading>0){reading-=dt;if(reading<=0)$('msg').hidden=true}
+  if(pz>=finishZ)finish();
+}
+function updateCars(dt){for(const c of cars){const tgt=(findSeg(c.z).limit-c.d)*100;c.speed+=clamp(tgt-c.speed,-800*dt,800*dt);
+  for(const o of cars){if(o!==c&&o.o===c.o&&o.z>c.z&&o.z-c.z<segL*3)c.speed=Math.min(c.speed,o.speed)}
+  c.z+=c.speed*dt}}
+function readPhone(){if(!phone||mode!=='drive')return;ev.phone++;const m=MSGS[phone.i];$('msgFrom').textContent=m[0];$('msgTxt').textContent=m[1];$('msg').hidden=false;reading=2.6;phone=null;$('phone').hidden=true;toast('Distracted driving logged')}
+
+/* ---------- render ---------- */
+function project(p,cx,cy,cz){const x=-cx,y=p.world.y-cy,z=p.world.z-cz;p.camera.z=z;const s=camDepth/z;p.screen.scale=s;p.screen.x=Math.round(W/2+s*x*W/2);p.screen.y=Math.round(H/2-s*y*H/2);p.screen.w=Math.round(s*roadW*W/2)}
+function poly(x1,y1,x2,y2,x3,y3,x4,y4,c){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.lineTo(x4,y4);ctx.closePath();ctx.fill()}
+function drawSky(){const g=ctx.createLinearGradient(0,0,0,H/2);g.addColorStop(0,'#FFFFFF');g.addColorStop(1,'#EDEDED');ctx.fillStyle=g;ctx.fillRect(0,0,W,H/2+2);
+  const k=W/1280;for(const layer of[[.3,'#E0E0E0',1],[.6,'#D0D0D0',.7]]){ctx.fillStyle=layer[1];for(const b of sky){if(b.f===(layer[2]===1))continue;let x=((b.x-skyX*layer[0]*20)%2400+2400)%2400*k;if(x>W)continue;const h=b.h*layer[2]*k;ctx.fillRect(x,H/2-h+2,b.w*k,h)}}}
+function drawSegment(s){const p1=s.p1.screen,p2=s.p2.screen,x1=p1.x,y1=p1.y,w1=p1.w,x2=p2.x,y2=p2.y,w2=p2.w;
+  ctx.fillStyle=s.color?'#EDEDED':'#E3E3E3';ctx.fillRect(0,y2,W,y1-y2);
+  const r1=w1/6,r2=w2/6,rc=s.color?RED:'#FFFFFF';
+  poly(x1-w1-r1,y1,x1-w1,y1,x2-w2,y2,x2-w2-r2,y2,rc);poly(x1+w1+r1,y1,x1+w1,y1,x2+w2,y2,x2+w2+r2,y2,rc);
+  poly(x1-w1,y1,x1+w1,y1,x2+w2,y2,x2-w2,y2,s.finish?(s.i%2?'#FFFFFF':INK):(s.zone==='school'?(s.color?'#474747':'#424242'):(s.color?'#3E3E3E':'#393939')));
+  if(s.finish){const n=8;for(let j=0;j<n;j++)if((j+s.i)%2)poly(lerp(x1-w1,x1+w1,j/n),y1,lerp(x1-w1,x1+w1,(j+1)/n),y1,lerp(x2-w2,x2+w2,(j+1)/n),y2,lerp(x2-w2,x2+w2,j/n),y2,s.i%2?INK:'#FFFFFF')}
+  else if(s.color){const l1=w1/40,l2=w2/40;for(let l=1;l<lanes;l++){const lx1=x1-w1+2*w1/lanes*l,lx2=x2-w2+2*w2/lanes*l;poly(lx1-l1/2,y1,lx1+l1/2,y1,lx2+l2/2,y2,lx2-l2/2,y2,'#FFFFFF')}}
+  if(s.fog<1){ctx.globalAlpha=1-s.fog;ctx.fillStyle='#EFEFEF';ctx.fillRect(0,y2,W,y1-y2);ctx.globalAlpha=1}}
+function circ(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,Math.max(r,.5),0,Math.PI*2);ctx.fill()}
+function signBoard(sx,sy,k,border,lines){const pH=700*k,bw=400*k,bh=500*k,x=sx-bw/2,y=sy-pH-bh;
+  ctx.fillStyle=INK;ctx.fillRect(sx-22*k,sy-pH,44*k,pH);ctx.fillStyle='#fff';ctx.fillRect(x,y,bw,bh);ctx.strokeStyle=border;ctx.lineWidth=Math.max(1,24*k);ctx.strokeRect(x+12*k,y+12*k,bw-24*k,bh-24*k);
+  if(bh<16)return;ctx.fillStyle=INK;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='700 '+bh*.14+'px "Source Sans 3",sans-serif';ctx.fillText(lines[0],sx,y+bh*.22);ctx.fillText(lines[1],sx,y+bh*.37);
+  ctx.font='900 '+bh*.4+'px "Source Sans 3",sans-serif';ctx.fillText(lines[2],sx,y+bh*.7)}
+function drawSprite(p,sx,sy,k){
+  switch(p.t){
+  case'tree':{const th=380*k;ctx.fillStyle=INK;ctx.fillRect(sx-35*k,sy-th,70*k,th);circ(sx-150*k,sy-th+10*k,220*k,p.c);circ(sx+160*k,sy-th,230*k,p.c);circ(sx,sy-th-170*k,300*k,p.c);circ(sx-80*k,sy-th-250*k,110*k,'rgba(255,255,255,.12)');break}
+  case'bld':{const w=p.w*k,h=p.h*k,x=sx-w/2;ctx.fillStyle=p.c;ctx.fillRect(x,sy-h,w,h);ctx.fillStyle='rgba(0,0,0,.12)';ctx.fillRect(x,sy-h,w,Math.max(1,60*k));
+    if(w>30){ctx.fillStyle=p.wc;const cols=4,rows=Math.floor(p.h/420);for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)ctx.fillRect(x+w*(.08+c*.23),sy-h+(140+r*420)*k,w*.15,200*k)}
+    if(p.aw){ctx.fillStyle=RED;ctx.fillRect(x-20*k,sy-420*k,w+40*k,120*k)}break}
+  case'pole':{const h=1500*k;ctx.fillStyle=INK;ctx.fillRect(sx-20*k,sy-h,40*k,h);ctx.fillRect(sx,sy-h,p.d*420*k,30*k);ctx.fillStyle='#fff';ctx.fillRect(sx+p.d*(p.d>0?300:420)*k-(p.d>0?0:0),sy-h+30*k,p.d*120*k,40*k);break}
+  case'limit':signBoard(sx,sy,k,INK,['SPEED','LIMIT',String(p.v)]);break;
+  case'warn':signBoard(sx,sy,k,RED,[p.a,p.b,p.v+'']);break;
+  case'kids':{const pH=600*k,s=360*k;ctx.fillStyle=INK;ctx.fillRect(sx-20*k,sy-pH,40*k,pH);ctx.save();ctx.translate(sx,sy-pH-s*.5);ctx.rotate(Math.PI/4);ctx.fillStyle='#fff';ctx.fillRect(-s/2,-s/2,s,s);ctx.strokeStyle=RED;ctx.lineWidth=Math.max(1,30*k);ctx.strokeRect(-s/2+20*k,-s/2+20*k,s-40*k,s-40*k);ctx.restore();circ(sx-50*k,sy-pH-s*.62,32*k,INK);circ(sx+50*k,sy-pH-s*.58,28*k,INK);ctx.fillStyle=INK;ctx.fillRect(sx-80*k,sy-pH-s*.55,60*k,110*k);ctx.fillRect(sx+22*k,sy-pH-s*.52,56*k,100*k);break}
+  case'chev':{const bw=320*k,bh=380*k,pH=420*k,x=sx-bw/2,y=sy-pH-bh;ctx.fillStyle=INK;ctx.fillRect(sx-18*k,sy-pH,36*k,pH);ctx.fillRect(x,y,bw,bh);const d=p.d;
+    poly(sx-d*90*k,y+60*k,sx+d*100*k,y+bh/2,sx-d*90*k,y+bh-60*k,sx-d*20*k,y+bh/2,'#fff');break}
+  case'finish':{const w=p.w,h=1300*k,bx=sx-w*1.15,ex=sx+w*1.15;ctx.fillStyle=INK;ctx.fillRect(bx-25*k,sy-h,50*k,h);ctx.fillRect(ex-25*k,sy-h,50*k,h);ctx.fillStyle=RED;ctx.fillRect(bx,sy-h,ex-bx,280*k);
+    if(280*k>10){ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 '+200*k+'px "Source Sans 3",sans-serif';ctx.fillText('FINISH',sx,sy-h+145*k)}break}
+  }}
+function drawCar(x,y,w,c,brake,tilt){const h=w*.66;ctx.save();ctx.translate(x,y);if(tilt)ctx.rotate(tilt);
+  ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(0,0,w*.56,Math.max(1,w*.06),0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#111';ctx.fillRect(-w*.5,-h*.3,w*.15,h*.3);ctx.fillRect(w*.35,-h*.3,w*.15,h*.3);
+  const dark=c===RED?RED_D:shade(c);const g=ctx.createLinearGradient(0,-h*.65,0,-h*.1);g.addColorStop(0,c);g.addColorStop(1,dark);
+  ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(-w*.5,-h*.66,w,h*.52,w*.06);ctx.fill();
+  poly(-w*.38,-h*.64,-w*.29,-h,w*.29,-h,w*.38,-h*.64,dark);
+  const wg=ctx.createLinearGradient(0,-h*.96,0,-h*.68);wg.addColorStop(0,'#555');wg.addColorStop(1,'#1d1d1d');poly(-w*.33,-h*.68,-w*.26,-h*.95,w*.26,-h*.95,w*.33,-h*.68,wg);
+  ctx.fillStyle=INK;ctx.fillRect(-w*.46,-h*.54,w*.92,h*.13);
+  ctx.fillStyle=brake?'#FF3B3B':'#8E1016';if(brake&&w>60){ctx.shadowColor='#FF2020';ctx.shadowBlur=w*.12}
+  ctx.fillRect(-w*.44,-h*.52,w*.2,h*.09);ctx.fillRect(w*.24,-h*.52,w*.2,h*.09);ctx.shadowBlur=0;
+  ctx.fillStyle='#fff';ctx.fillRect(-w*.12,-h*.36,w*.24,h*.13);ctx.strokeStyle='#111';ctx.lineWidth=Math.max(1,w*.006);ctx.strokeRect(-w*.12,-h*.36,w*.24,h*.13);
+  if(w>120){ctx.fillStyle=INK;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+h*.09+'px "Source Sans 3",sans-serif';ctx.fillText('SAFE 1',0,-h*.295)}
+  ctx.fillStyle='#111';ctx.fillRect(-w*.48,-h*.2,w*.96,h*.08);ctx.restore()}
+function shade(c){return{'#FFFFFF':'#C9C9C9','#1A1A1A':'#000','#8C8C8C':'#5f5f5f','#4D4D4D':'#2c2c2c','#D9D9D9':'#a8a8a8'}[c]||c}
+function drawGauge(mph,limit){const k=W/1280,r=82*k,cx=W-r-34*k,cy=H-r-26*k,a0=Math.PI*.75,sw=Math.PI*1.5,ang=v=>a0+sw*clamp(v,0,110)/110;
+  circ(cx,cy,r+14*k,'rgba(26,26,26,.88)');
+  ctx.lineWidth=7*k;ctx.strokeStyle=RED;ctx.beginPath();ctx.arc(cx,cy,r-4*k,ang(limit),ang(110));ctx.stroke();
+  ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 '+11*k+'px "Source Sans 3",sans-serif';
+  for(let v=0;v<=110;v+=10){const a=ang(v),big=v%20===0;ctx.lineWidth=(big?2.5:1.2)*k;ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*(r-12*k),cy+Math.sin(a)*(r-12*k));ctx.lineTo(cx+Math.cos(a)*(r-(big?24:18)*k),cy+Math.sin(a)*(r-(big?24:18)*k));ctx.stroke();if(big)ctx.fillText(v,cx+Math.cos(a)*(r-36*k),cy+Math.sin(a)*(r-36*k))}
+  const a=ang(mph);ctx.strokeStyle=RED;ctx.lineWidth=4*k;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*(r-16*k),cy+Math.sin(a)*(r-16*k));ctx.stroke();circ(cx,cy,7*k,'#fff');
+  ctx.fillStyle='#fff';ctx.font='900 '+24*k+'px "Source Sans 3",sans-serif';ctx.fillText(Math.round(mph),cx,cy+r*.5);ctx.font='600 '+10*k+'px "Source Sans 3",sans-serif';ctx.fillText('MPH',cx,cy+r*.75)}
+function render(){
+  ctx.clearRect(0,0,W,H);drawSky();
+  const base=findSeg(position),bp=(position%segL)/segL,ps=findSeg(position+playerZ),pp=((position+playerZ)%segL)/segL;
+  const py=lerp(ps.p1.world.y,ps.p2.world.y,pp);
+  let maxy=H,x=0,dx=-(base.curve*bp);
+  for(let n=0;n<drawDist;n++){const s=segs[base.i+n];if(!s)break;
+    s.fog=1/Math.exp((n/drawDist)**2*4);s.clip=maxy;
+    project(s.p1,playerX*roadW-x,py+camH,position);project(s.p2,playerX*roadW-x-dx,py+camH,position);
+    x+=dx;dx+=s.curve;s.vis=false;
+    if(s.p1.camera.z<=camDepth||s.p2.screen.y>=s.p1.screen.y||s.p2.screen.y>=maxy)continue;
+    drawSegment(s);s.vis=true;maxy=s.p2.screen.y}
+  const bySeg={};for(const c of cars){const i=Math.floor(c.z/segL)-base.i;if(i>=0&&i<drawDist)(bySeg[i]=bySeg[i]||[]).push(c)}
+  for(let n=drawDist-1;n>0;n--){const s=segs[base.i+n];if(!s)continue;
+    ctx.save();ctx.beginPath();ctx.rect(0,0,W,s.clip);ctx.clip();
+    if(s.p1.camera.z>camDepth){const sc=s.p1.screen.scale,k=sc*W/2;
+      for(const p of s.sprites){if(p.t==='finish')p.w=s.p1.screen.w;drawSprite(p,s.p1.screen.x+sc*p.o*roadW*W/2,s.p1.screen.y,k)}}
+    for(const c of bySeg[n]||[]){const pc=(c.z%segL)/segL,sc=lerp(s.p1.screen.scale,s.p2.screen.scale,pc);if(s.p1.camera.z<=camDepth)continue;
+      const cx=lerp(s.p1.screen.x,s.p2.screen.x,pc)+sc*c.o*roadW*W/2,cy=lerp(s.p1.screen.y,s.p2.screen.y,pc),w=sc*720*W/2;if(w>3)drawCar(cx,cy,w,c.c,false,0)}
+    ctx.restore()}
+  if(mode!=='intro'){const mph=speed/100,off=Math.abs(playerX)>1,bob=mph>1?Math.sin(t*mph*.35)*(off?4:1.2)*W/1280:0;
+    if(keys.hb&&mph>10){for(let i=0;i<4;i++)circ(W/2+(i%2?1:-1)*W*.08+(Math.random()-.5)*W*.03,H-W*.01-Math.random()*W*.03,W*(.015+Math.random()*.02),'rgba(200,200,200,.5)')}
+    drawCar(W/2,H-W*.012+bob,W*.175,RED,keys.down||keys.hb,steer*.035+ps.curve*(speed/maxSpeed)*.012);
+    drawGauge(mph,ps.limit)}
+}
+
+/* ---------- hud ---------- */
+function hud(dt){if(mode!=='drive')return;hudT-=dt;const mph=Math.round(speed/100),seg=findSeg(position+playerZ);
+  $('mph').textContent=mph;$('lim').textContent=seg.limit;$('spd').classList.toggle('over',mph>seg.limit+5);
+  $('latb').style.width=clamp(lat*100,0,100)+'%';
+  if(hudT>0)return;hudT=.2;
+  const cs=cats(),s=overall(cs);$('scr').textContent=s;$('dsc').textContent=discount(s)+'%';
+  const p=clamp((position+playerZ)/finishZ,0,1);$('prog').style.width=p*100+'%';$('pct').textContent=Math.round(p*100)+'%';
+  const ch=[['Hard brakes',ev.hard],['Rapid starts',ev.accel],['Fast turns',ev.corner],['Texts read',ev.phone],['Collisions',ev.crash]];
+  $('chips').innerHTML=ch.map(c=>'<span class="chip'+(c[1]?' hit':'')+'">'+c[0]+'<b>'+c[1]+'</b></span>').join('')}
+
+/* ---------- flow ---------- */
+function start(){reset();mode='drive';$('ovIntro').hidden=true;$('ovDone').hidden=true;$('ovPause').hidden=true;showHud(true);hudT=0;stage.scrollIntoView({behavior:'smooth',block:'center'})}
+function togglePause(){if(mode==='drive'){mode='pause';$('ovPause').hidden=false;$('resumeBtn').focus()}else if(mode==='pause'){mode='drive';$('ovPause').hidden=true}}
+function finish(){mode='done';for(const k in keys)keys[k]=false;$('phone').hidden=true;$('msg').hidden=true;
+  const cs=cats(),s=overall(cs),d=discount(s);$('doneTxt').textContent='Driving score '+s+'. Estimated discount '+d+'%.';$('ovDone').hidden=false;$('seeBtn').focus();buildResults(cs,s,d)}
+const money=v=>'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+function buildResults(cs,s,d){
+  const grade=s>=90?'Excellent driving':s>=75?'Good driving':s>=60?'Fair driving':'Risky driving';
+  $('rScore').textContent=s;$('ring').setAttribute('stroke-dasharray',(s/100*326.7).toFixed(1)+' 400');
+  $('rTitle').textContent=grade+(d>0?' earns '+d+'% off':' earns no discount yet');
+  $('rSub').textContent=d>=25?'Smooth, focused and within the limits. This is the kind of trip that pays.':d>=12?'Solid trip with a few habits holding back a bigger discount.':'A few risky habits cost you. Clean them up and drive again for a better quote.';
+  const base=1284,save=Math.round(base*d)/100,fin=base-save;
+  $('qDisc').innerHTML=d+'%<small> off</small>';$('tierM').style.left='calc('+(d/30*100)+'% - 2px)';
+  $('qRows').innerHTML=[['Base 6-month premium',money(base),''],['Drive Safe discount ('+d+'%)','-'+money(save),' disc'],['Estimated 6-month premium',money(fin),' tot'],['Yearly savings at this rate',money(save*2),'']].map(r=>'<div class="qrow'+r[2]+'"><span>'+r[0]+'</span><span>'+r[1]+'</span></div>').join('');
+  $('qRef').textContent='DSS-'+Math.random().toString(36).slice(2,8).toUpperCase()+'-'+s;
+  $('cats').innerHTML=cs.map(c=>'<div class="cat'+(c.s<70?' low':'')+'"><div class="row"><span>'+c.n+' <small>'+Math.round(WTS[c.n]*100)+'% weight</small></span><b>'+c.s+'</b></div><div class="bar"><i style="width:'+c.s+'%"></i></div><small>'+c.d+'</small></div>').join('');
+  const mins=Math.floor(t/60),secs=Math.round(t%60);
+  $('stats').innerHTML=[['Distance',miles.toFixed(2)+' mi'],['Trip time',mins+'m '+String(secs).padStart(2,'0')+'s'],['Average speed',Math.round(miles/(t/3600)||0)+' mph'],['Top speed',Math.round(maxMph)+' mph']].map(x=>'<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>').join('');
+  const worst=cs.filter(c=>c.s<100).sort((a,b)=>a.s-b.s).slice(0,3);
+  $('tips').innerHTML='<h3>'+(worst.length?'How to earn a bigger discount':'Spotless trip')+'</h3>'+(worst.length?'<ul>'+worst.map(c=>'<li><b>'+c.n+':</b> '+c.tip+'</li>').join('')+'</ul>':'<p style="margin:0">No events logged. That is the maximum mock discount.</p>');
+  $('res').hidden=false}
+
+/* ---------- input ---------- */
+const KM={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'hb'};
+document.addEventListener('keydown',e=>{
+  if(KM[e.code]){keys[KM[e.code]]=true;if(mode==='drive')e.preventDefault()}
+  if(e.code==='KeyR')readPhone();
+  if((e.code==='KeyP'||e.code==='Escape')&&!e.repeat)togglePause();
+  if(e.code==='Enter'&&mode==='intro'&&document.activeElement.tagName!=='BUTTON')start()});
+document.addEventListener('keyup',e=>{if(KM[e.code])keys[KM[e.code]]=false});
+window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(mode==='drive')togglePause()});
+for(const b of document.querySelectorAll('.pad button')){const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});
+  for(const ev2 of['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev2,()=>keys[k]=false)}
+$('startBtn').addEventListener('click',start);
+$('resumeBtn').addEventListener('click',togglePause);
+$('phRead').addEventListener('click',readPhone);
+$('seeBtn').addEventListener('click',()=>$('res').scrollIntoView({behavior:'smooth'}));
+$('againBtn').addEventListener('click',start);
+
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);render();hud(dt);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
